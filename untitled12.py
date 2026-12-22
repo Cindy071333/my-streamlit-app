@@ -200,296 +200,121 @@ def translate_word_free(word):
         return {"word": word, "pos": "n./v.", "translation": "(查詢失敗)"}
 
 
-def render_web_flashcards(flashcards, category=DEFAULT_CATEGORY):
+def render_swipe_flashcards(flashcards, category=DEFAULT_CATEGORY):
     safe_category = json.dumps(category, ensure_ascii=False)
-    cards_html = ""
-    for card in flashcards:
-        word = str(card.get("word", "")).replace("<", "&lt;").replace(">", "&gt;")
-        pos = str(card.get("pos", "")).replace("<", "&lt;").replace(">", "&gt;")
-        trans = str(card.get("translation", "")).replace("<", "&lt;").replace(">", "&gt;")
-        cards_html += f"""
-        <div class='flashcard' onclick='flipCard(event, this)'>
-            <div class='card-inner'>
-                <div class='card-front'>
-                    <button class='delete-btn' onclick='deleteCard(event, this)'>&times;</button>
-                    <div class='word'>{word}</div>
-                    <div class='hint'>點擊翻面 👆（修改翻譯請用下方表格）</div>
-                </div>
-                <div class='card-back'>
-                    <button class='delete-btn' onclick='deleteCard(event, this)'>&times;</button>
-                    <div class='translation'>{trans}</div>
-                    <div class='pos'>{pos}</div>
-                </div>
-            </div>
-        </div>
-        """
+    safe_cards_json = json.dumps(flashcards, ensure_ascii=False)
 
     html_content = f"""<!DOCTYPE html>
 <html>
 <head>
     <meta charset='utf-8'>
     <style>
-        body {{ background-color: #f5f7fa; font-family: 'Segoe UI', sans-serif; margin: 0; padding: 16px; }}
-        .header-panel {{ display: flex; justify-content: center; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }}
-        .btn {{
-            padding: 10px 20px; font-size: 14px; font-weight: bold; border-radius: 22px;
-            cursor: pointer; border: none; transition: transform 0.2s; color: white;
+        body {{
+            background-color: #f5f7fa;
+            font-family: 'Segoe UI', sans-serif;
+            margin: 0;
+            padding: 16px;
+            user-select: none;
         }}
-        .download-btn {{ background: linear-gradient(135deg, #11998e, #38ef7d); }}
-        .undo-btn {{ background: linear-gradient(135deg, #FF416C, #FF4B2B); display: none; }}
-        .btn:hover {{ transform: translateY(-2px); }}
-        .container {{ display: flex; flex-wrap: wrap; justify-content: center; }}
-        .flashcard {{ perspective: 1000px; margin: 12px; width: 220px; height: 160px; cursor: pointer; position: relative; transition: all 0.35s; }}
-        .card-inner {{ position: relative; width: 100%; height: 100%; text-align: center; transition: transform 0.6s; transform-style: preserve-3d; }}
-        .flashcard.flipped .card-inner {{ transform: rotateY(180deg); }}
-        .card-front, .card-back {{ position: absolute; width: 100%; height: 100%; backface-visibility: hidden; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 10px; box-sizing: border-box; }}
-        .card-front {{ background: linear-gradient(135deg, #11998e, #38ef7d); color: white; }}
-        .card-back {{ background: white; color: #333; transform: rotateY(180deg); border: 2px solid #11998e; }}
-        .word {{ font-size: 22px; font-weight: bold; padding: 2px 6px; border-radius: 4px; max-width: 90%; word-break: break-word; background-color: rgba(0,0,0,0.12); }}
-        .pos {{ font-style: italic; color: #757575; font-size: 13px; margin-top: 6px; padding: 2px 6px; }}
-        .translation {{ font-size: 17px; font-weight: bold; color: #11998e; padding: 2px 6px; }}
-        .hint {{ font-size: 11px; opacity: 0.85; margin-top: 10px; }}
-        .delete-btn {{
-            position: absolute; top: 8px; right: 10px; background: rgba(0,0,0,0.2);
-            color: white; border: none; border-radius: 50%; width: 22px; height: 22px;
-            font-size: 14px; line-height: 20px; cursor: pointer; z-index: 10;
+        .top-bar {{
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
         }}
-        .delete-btn:hover {{ background: rgba(255,0,0,0.75); }}
-    </style>
-    <script>
-        let deletedCardsHistory = [];
-
-        function flipCard(event, card) {{
-            if (event.target.classList.contains('delete-btn')) {{
-                event.stopPropagation();
-                return;
-            }}
-            card.classList.toggle('flipped');
+        .counter {{
+            font-size: 15px;
+            font-weight: bold;
+            color: #1f2937;
+            background: #ffffff;
+            padding: 6px 14px;
+            border-radius: 999px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+        }}
+        .nav-btn {{
+            padding: 9px 18px;
+            font-size: 14px;
+            font-weight: bold;
+            border-radius: 999px;
+            border: none;
+            cursor: pointer;
+            color: white;
+            background: linear-gradient(135deg, #4776E6, #8E54E9);
+            box-shadow: 0 3px 10px rgba(71,118,230,0.25);
+            transition: transform 0.15s, opacity 0.15s;
+        }}
+        .nav-btn:hover:not(:disabled) {{
+            transform: translateY(-1px);
+        }}
+        .nav-btn:disabled {{
+            opacity: 0.4;
+            cursor: not-allowed;
+        }}
+        .stage {{
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 290px;
+            touch-action: pan-y;
+        }}
+        .flashcard {{
+            perspective: 1100px;
+            width: 340px;
+            max-width: 92vw;
+            height: 230px;
+            cursor: grab;
+            position: relative;
+            transition: transform 0.28s ease, opacity 0.28s ease;
+        }}
+        .flashcard:active {{
+            cursor: grabbing;
+        }}
+        .card-inner {{
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+            transform-style: preserve-3d;
+        }}
+        .flashcard.flipped .card-inner {{
+            transform: rotateY(180deg);
+        }}
+        .card-front, .card-back {{
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+            border-radius: 20px;
+            box-shadow: 0 10px 24px rgba(0,0,0,0.14);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 16px;
+            box-sizing: border-box;
+        }}
+        .card-front {{
+            background: linear-gradient(135deg, #11998e, #38ef7d);
+            color: white;
+        }}
+        .card-back {{
+            background: #ffffff;
+            color: #1f2937;
+            transform: rotateY(180deg);
+            border: 2px solid #11998e;
+        }}
+        .word {{
+            font-size: 30px;
+            font-weight: bold;
+            padding: 6px 14px;
+            border-radius: 10px;
+            max-width: 92%;
+            word-break: break-word;
+            background-color: rgba(0,0,0,0.12);
         }}
 
-        function deleteCard(event, btn) {{
-            event.stopPropagation();
-            const card = btn.closest('.flashcard');
-            if (card) {{
-                const parent = card.parentNode;
-                const nextSibling = card.nextSibling;
-                deletedCardsHistory.push({{ element: card, parent: parent, nextSibling: nextSibling }});
-                card.style.opacity = '0';
-                card.style.transform = 'scale(0.8)';
-                setTimeout(() => {{
-                    card.remove();
-                    updateUndoButtonVisibility();
-                }}, 350);
-            }}
-        }}
-
-        function undoDelete() {{
-            const lastDeleted = deletedCardsHistory.pop();
-            if (lastDeleted) {{
-                const card = lastDeleted.element;
-                lastDeleted.parent.insertBefore(card, lastDeleted.nextSibling);
-                setTimeout(() => {{
-                    card.style.opacity = '1';
-                    card.style.transform = 'scale(1)';
-                }}, 50);
-                updateUndoButtonVisibility();
-            }}
-        }}
-
-        function updateUndoButtonVisibility() {{
-            const undoBtn = document.getElementById('undo-btn');
-            undoBtn.style.display = deletedCardsHistory.length > 0 ? 'inline-block' : 'none';
-        }}
-
-        function saveCurrentHTML() {{
-            const finalHtml = '<!DOCTYPE html>\\n' + document.documentElement.outerHTML;
-            const blob = new Blob([finalHtml], {{ type: 'text/html;charset=utf-8' }});
-            const link = document.createElement('a');
-            link.href = URL.createObjectURL(blob);
-            link.download = 'edited_flashcards_' + {safe_category} + '.html';
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-        }}
-    </script>
-</head>
-<body>
-    <div class='header-panel'>
-        <button id='undo-btn' class='btn undo-btn' onclick='undoDelete()'>↩️ 復原刪除的單字卡</button>
-        <button class='btn download-btn' onclick='saveCurrentHTML()'>📥 下載 HTML 到電腦</button>
-    </div>
-    <div class='container'>{cards_html}</div>
-</body>
-</html>
-"""
-    components.html(html_content, height=520, scrolling=True)
-
-
-# --- Session State 初始化 ---
-if "page" not in st.session_state:
-    st.session_state.page = "scanner"
-if "input_words" not in st.session_state:
-    st.session_state.input_words = ""
-if "active_flashcards" not in st.session_state:
-    st.session_state.active_flashcards = load_last_flashcards_from_disk()
-if "last_processed_upload_id" not in st.session_state:
-    st.session_state.last_processed_upload_id = None
-
-library = load_library()
-categories = get_category_names(library)
-
-st.title("📂 分類智慧單字庫與圖片辨識")
-
-nav_col1, nav_col2, nav_col3 = st.columns([1, 1, 2])
-with nav_col1:
-    if st.button("📷 掃描與建立字卡", use_container_width=True):
-        st.session_state.page = "scanner"
-        st.rerun()
-with nav_col2:
-    if st.button("📚 檢視分類單字庫", use_container_width=True):
-        st.session_state.page = "library"
-        st.rerun()
-
-st.divider()
-
-if st.session_state.page == "scanner":
-    cat_col1, cat_col2, cat_col3 = st.columns([2, 2, 1])
-    with cat_col1:
-        selected_cat = st.selectbox("儲存分類", options=categories, key="scanner_cat")
-    with cat_col2:
-        new_cat = st.text_input("新分類名稱", placeholder="輸入新分類名稱...", key="new_cat_input")
-    with cat_col3:
-        st.write("")
-        st.write("")
-        if st.button("➕ 建立", use_container_width=True):
-            if new_cat.strip():
-                create_new_category(new_cat.strip())
-                st.success(f"已建立分類：{new_cat.strip()}")
-                st.rerun()
-
-    uploaded_img = st.file_uploader("📷 上傳並掃描新圖片", type=["png", "jpg", "jpeg"])
-    if uploaded_img is not None:
-        upload_id = f"{uploaded_img.name}_{uploaded_img.size}"
-        if st.session_state.last_processed_upload_id != upload_id:
-            with st.spinner("正在使用 EasyOCR 辨識圖片中的英文單字..."):
-                scanned = scan_image_for_words(uploaded_img)
-            st.session_state.last_processed_upload_id = upload_id
-            if scanned:
-                current_list = [w.strip().lower() for w in st.session_state.input_words.split(",") if w.strip()]
-                merged = sorted(set(current_list + scanned))
-                st.session_state.input_words = ", ".join(merged)
-                st.success(f"成功辨識出 {len(scanned)} 個單字！")
-                st.rerun()
-            else:
-                st.warning("圖片中未辨識到符合條件的英文單字。")
-
-    words_text = st.text_area(
-        "單字緩衝區（以英文逗號隔開）",
-        height=110,
-        placeholder="例如：apple, banana, orange",
-        key="input_words",
-    )
-
-    act_col1, act_col2 = st.columns(2)
-    with act_col1:
-        if st.button("💾 儲存至單字庫", type="secondary", use_container_width=True):
-            words = [w.strip().lower() for w in words_text.split(",") if w.strip()]
-            if not words:
-                st.warning("單字緩衝區為空，請先輸入單字。")
-            else:
-                existing_map = {item["word"]: item for item in load_library().get(selected_cat, [])}
-                detailed_list = [
-                    existing_map[w] if w in existing_map else {"word": w, "pos": "", "translation": ""}
-                    for w in words
-                ]
-                save_to_library_detailed(detailed_list, selected_cat)
-                st.success(f"已將 {len(words)} 個單字存入「{selected_cat}」！")
-
-    with act_col2:
-        if st.button("🃏 將當前單字生成字卡", type="primary", use_container_width=True):
-            words = [w.strip().lower() for w in words_text.split(",") if w.strip()]
-            if not words:
-                st.warning("請先輸入至少一個單字再生成字卡。")
-            else:
-                existing_map = {item["word"]: item for item in load_library().get(selected_cat, [])}
-                card_data = []
-                detailed_to_save = []
-                with st.spinner("正在整理單字卡與查詢翻譯..."):
-                    for word in words:
-                        if word in existing_map and existing_map[word].get("translation"):
-                            item = existing_map[word]
-                        else:
-                            item = translate_word_free(word)
-                        card_data.append(item)
-                        detailed_to_save.append(item)
-
-                save_to_library_detailed(detailed_to_save, selected_cat)
-                flashcard_bundle = {"category": selected_cat, "cards": card_data}
-                st.session_state.active_flashcards = flashcard_bundle
-                save_last_flashcards_to_disk(selected_cat, card_data)
-                st.rerun()
-
-    if st.session_state.active_flashcards:
-        st.divider()
-        fc_cat = st.session_state.active_flashcards["category"]
-        fc_cards = st.session_state.active_flashcards["cards"]
-        st.subheader(f"🃏 單字卡預覽（分類：{fc_cat}）")
-        render_web_flashcards(fc_cards, category=fc_cat)
-
-        st.markdown("##### ✏️ 修正單字翻譯與詞性（修改後請按下方按鈕儲存）")
-        edited_cards = st.data_editor(
-            fc_cards,
-            num_rows="fixed",
-            use_container_width=True,
-            column_config={
-                "word": st.column_config.TextColumn("英文單字", disabled=True),
-                "pos": st.column_config.TextColumn("詞性"),
-                "translation": st.column_config.TextColumn("中文翻譯"),
-            },
-            key=f"editor_fc_{fc_cat}",
-        )
-        if st.button("💾 儲存翻譯修改到單字庫", type="primary", use_container_width=True):
-            save_to_library_detailed(edited_cards, fc_cat, overwrite_empty=True)
-            st.session_state.active_flashcards = {"category": fc_cat, "cards": edited_cards}
-            save_last_flashcards_to_disk(fc_cat, edited_cards)
-            st.success(f"已將最新翻譯儲存至「{fc_cat}」單字庫！")
-            st.rerun()
-
-elif st.session_state.page == "library":
-    view_cat = st.selectbox("切換單字庫", options=categories, key="view_cat")
-    lib_items = load_library().get(view_cat, [])
-
-    if not lib_items:
-        st.info(f"「{view_cat}」分類中目前沒有單字。")
-    else:
-        edited_lib = st.data_editor(
-            lib_items,
-            num_rows="fixed",
-            use_container_width=True,
-            column_config={
-                "word": st.column_config.TextColumn("英文單字", disabled=True),
-                "pos": st.column_config.TextColumn("詞性"),
-                "translation": st.column_config.TextColumn("中文翻譯"),
-            },
-            key=f"editor_lib_{view_cat}",
-        )
-        if st.button("💾 儲存單字庫翻譯修改", type="secondary", use_container_width=True):
-            save_to_library_detailed(edited_lib, view_cat, overwrite_empty=True)
-            st.success(f"已更新「{view_cat}」的翻譯！")
-            st.rerun()
-
-        with st.expander("🗑️ 刪除單字"):
-            for idx, item in enumerate(lib_items):
-                c1, c2 = st.columns([4, 1])
-                with c1:
-                    st.write(f"**{item['word']}** — {item.get('translation') or '(無自訂翻譯)'}")
-                with c2:
-                    if st.button("刪除", key=f"del_{view_cat}_{idx}_{item['word']}"):
-                        delete_from_library(item["word"], view_cat)
-                        st.rerun()
-
-        st.divider()
-        if st.button("📥 載入此分類單字至編輯區", type="primary"):
-            st.session_state.input_words = ", ".join(item["word"] for item in lib_items)
-            st.session_state.page = "scanner"
-            st.rerun()
