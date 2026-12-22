@@ -1,6 +1,5 @@
 import json
 import os
-import random
 import re
 import tempfile
 import urllib.parse
@@ -178,7 +177,6 @@ def scan_image_for_words(image_file):
             valid_words.append(w)
     return sorted(set(valid_words))
 
-
 def translate_word_free(word):
     try:
         url = f"https://api.mymemory.translated.net/get?q={urllib.parse.quote(word)}&langpair=en|zh-TW"
@@ -199,36 +197,8 @@ def translate_word_free(word):
         return {"word": word, "pos": pos, "translation": translation}
     except Exception:
         return {"word": word, "pos": "n./v.", "translation": "(查詢失敗)"}
-
-
-def render_speak_button(word, label="🔊 聽發音"):
-    safe_word = json.dumps(str(word or ""), ensure_ascii=False)
-    html = (
-        "<!DOCTYPE html><html><head><meta charset='utf-8'><style>"
-        "body{margin:0;padding:4px 0;background:transparent;font-family:'Segoe UI',sans-serif;}"
-        ".spk{padding:7px 14px;font-size:13px;font-weight:bold;border:none;border-radius:999px;"
-        "cursor:pointer;background:linear-gradient(135deg,#11998e,#38ef7d);color:#fff;"
-        "box-shadow:0 2px 6px rgba(17,153,142,0.25);}"
-        "</style></head><body>"
-        "<button class='spk' type='button' onclick='speakNow()'>" + label + "</button>"
-        "<script>"
-        "const targetWord=" + safe_word + ";"
-        "function speakNow(){"
-        "if(!targetWord)return;"
-        "if(!('speechSynthesis' in window)){alert('您的瀏覽器不支援語音朗讀功能。');return;}"
-        "window.speechSynthesis.cancel();"
-        "const u=new SpeechSynthesisUtterance(targetWord);"
-        "u.lang='en-US';u.rate=0.92;"
-        "const v=window.speechSynthesis.getVoices().find(x=>x.lang&&x.lang.toLowerCase().startsWith('en'));"
-        "if(v)u.voice=v;"
-        "window.speechSynthesis.speak(u);"
-        "}"
-        "</script></body></html>"
-    )
-    components.html(html, height=44, scrolling=False)
-
-
 def render_swipe_flashcards(flashcards, category=DEFAULT_CATEGORY):
+    safe_category = json.dumps(category, ensure_ascii=False)
     safe_cards_json = json.dumps(flashcards or [], ensure_ascii=False)
 
     lines = [
@@ -406,41 +376,6 @@ def render_swipe_flashcards(flashcards, category=DEFAULT_CATEGORY):
     html_content = "\n".join(lines)
     components.html(html_content, height=360, scrolling=False)
 
-
-def build_all_option_question(items, mode="zh_to_en"):
-    target = random.choice(items)
-    shuffled = list(items)
-    random.shuffle(shuffled)
-
-    options = []
-    for idx, item in enumerate(shuffled):
-        w = item["word"]
-        t = item.get("translation") or "(無中文翻譯)"
-        p = item.get("pos") or ""
-        if mode == "zh_to_en":
-            label = f"{w}" + (f" ({p})" if p else "")
-        else:
-            label = f"{t}" + (f" [{p}]" if p else "")
-        options.append({
-            "key": f"{idx}_{w}",
-            "label": label,
-            "word": w,
-            "translation": t,
-            "pos": p,
-        })
-
-    correct_option = next(opt for opt in options if opt["word"] == target["word"])
-    return {
-        "mode": mode,
-        "target": target,
-        "options": options,
-        "correct_key": correct_option["key"],
-        "submitted": False,
-        "is_correct": None,
-        "chosen_key": None,
-    }
-
-
 # --- Session State 初始化 ---
 if "page" not in st.session_state:
     st.session_state.page = "scanner"
@@ -450,19 +385,13 @@ if "active_flashcards" not in st.session_state:
     st.session_state.active_flashcards = load_last_flashcards_from_disk()
 if "last_processed_upload_id" not in st.session_state:
     st.session_state.last_processed_upload_id = None
-if "game_question" not in st.session_state:
-    st.session_state.game_question = None
-if "game_score" not in st.session_state:
-    st.session_state.game_score = 0
-if "game_total" not in st.session_state:
-    st.session_state.game_total = 0
 
 library = load_library()
 categories = get_category_names(library)
 
 st.title("📂 分類智慧單字庫與圖片辨識")
 
-nav_col1, nav_col2, nav_col3 = st.columns([1, 1, 1])
+nav_col1, nav_col2, nav_col3 = st.columns([1, 1, 2])
 with nav_col1:
     if st.button("📷 掃描與建立字卡", use_container_width=True):
         st.session_state.page = "scanner"
@@ -470,10 +399,6 @@ with nav_col1:
 with nav_col2:
     if st.button("📚 檢視分類單字庫", use_container_width=True):
         st.session_state.page = "library"
-        st.rerun()
-with nav_col3:
-    if st.button("🎮 單字小遊戲", use_container_width=True):
-        st.session_state.page = "game"
         st.rerun()
 
 st.divider()
@@ -619,102 +544,3 @@ elif st.session_state.page == "library":
             st.session_state.input_words = ", ".join(item["word"] for item in lib_items)
             st.session_state.page = "scanner"
             st.rerun()
-
-elif st.session_state.page == "game":
-    st.subheader("🎮 全單字數量選項小遊戲")
-    st.caption("這個分類有幾個單字，就會列出幾個選項讓你挑！")
-
-    g_col1, g_col2, g_col3 = st.columns([2, 2, 1])
-    with g_col1:
-        game_cat = st.selectbox("選擇題庫分類", options=categories, key="game_cat")
-    with g_col2:
-        game_mode = st.selectbox(
-            "出題方向",
-            options=["zh_to_en", "en_to_zh"],
-            format_func=lambda x: "看中文選英文（共 N 個選項）" if x == "zh_to_en" else "看英文選中文（共 N 個選項）",
-            key="game_mode",
-        )
-    with g_col3:
-        st.write("")
-        st.write("")
-        if st.button("🔄 重置分數", use_container_width=True):
-            st.session_state.game_score = 0
-            st.session_state.game_total = 0
-            st.session_state.game_question = None
-            st.rerun()
-
-    pool_items = load_library().get(game_cat, [])
-    if len(pool_items) < 2:
-        st.warning(f"「{game_cat}」目前只有 {len(pool_items)} 個單字，至少需要 2 個單字才能出題。")
-    else:
-        m1, m2, m3 = st.columns(3)
-        m1.metric("本分類選項數", f"{len(pool_items)} 個")
-        m2.metric("目前得分", f"{st.session_state.game_score} 分")
-        acc = f"{round((st.session_state.game_score / st.session_state.game_total) * 100)}%" if st.session_state.game_total else "0%"
-        m3.metric("作答題數 / 正確率", f"{st.session_state.game_total} 題 ({acc})")
-
-        need_new = (
-            st.session_state.game_question is None
-            or len(st.session_state.game_question.get("options", [])) != len(pool_items)
-            or st.session_state.game_question.get("mode") != game_mode
-            or st.session_state.game_question.get("category") != game_cat
-        )
-        if need_new:
-            q = build_all_option_question(pool_items, mode=game_mode)
-            q["category"] = game_cat
-            st.session_state.game_question = q
-
-        q = st.session_state.game_question
-        target = q["target"]
-
-        st.markdown("---")
-        if game_mode == "zh_to_en":
-            prompt_text = target.get("translation") or "(尚未填寫中文翻譯)"
-            st.markdown(f"### 中文提示：**{prompt_text}**")
-            if target.get("pos"):
-                st.caption(f"詞性提示：{target['pos']}")
-        else:
-            st.markdown(f"### 英文單字：**{target['word']}**")
-            if target.get("pos"):
-                st.caption(f"詞性：{target['pos']}")
-            render_speak_button(target["word"], "🔊 聽英文發音")
-
-        option_map = {opt["key"]: opt["label"] for opt in q["options"]}
-        option_keys = list(option_map.keys())
-
-        selected_key = st.radio(
-            f"請從全部 {len(option_keys)} 個單字中選出正確答案：",
-            options=option_keys,
-            format_func=lambda k: option_map[k],
-            key=f"radio_{game_cat}_{game_mode}_{st.session_state.game_total}_{target['word']}",
-            disabled=q["submitted"],
-        )
-
-        b_col1, b_col2 = st.columns(2)
-        with b_col1:
-            if st.button("✅ 送出答案", type="primary", use_container_width=True, disabled=q["submitted"]):
-                is_right = selected_key == q["correct_key"]
-                q["submitted"] = True
-                q["is_correct"] = is_right
-                q["chosen_key"] = selected_key
-                st.session_state.game_total += 1
-                if is_right:
-                    st.session_state.game_score += 1
-                st.rerun()
-
-        with b_col2:
-            if st.button("➡️ 下一題", type="secondary", use_container_width=True):
-                new_q = build_all_option_question(pool_items, mode=game_mode)
-                new_q["category"] = game_cat
-                st.session_state.game_question = new_q
-                st.rerun()
-
-        if q["submitted"]:
-            correct_opt = next(opt for opt in q["options"] if opt["key"] == q["correct_key"])
-            if q["is_correct"]:
-                st.success(f"🎉 答對了！正確答案是：**{target['word']}**（{target.get('translation') or '(無翻譯)'}）")
-            else:
-                st.error(
-                    f"❌ 答錯了！正確答案是：**{target['word']}**（{target.get('translation') or '(無翻譯)'}）"
-                )
-            render_speak_button(target["word"], f"🔊 聽「{target['word']}」發音")
