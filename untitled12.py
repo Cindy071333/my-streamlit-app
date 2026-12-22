@@ -204,27 +204,27 @@ def render_swipe_flashcards(flashcards, category=DEFAULT_CATEGORY):
     safe_category = json.dumps(category, ensure_ascii=False)
     safe_cards_json = json.dumps(flashcards, ensure_ascii=False)
 
-    html_content = f"""<!DOCTYPE html>
+    html_template = """<!DOCTYPE html>
 <html>
 <head>
     <meta charset='utf-8'>
     <style>
-        body {{
+        body {
             background-color: #f5f7fa;
             font-family: 'Segoe UI', sans-serif;
             margin: 0;
             padding: 16px;
             user-select: none;
-        }}
-        .top-bar {{
+        }
+        .top-bar {
             display: flex;
             justify-content: center;
             align-items: center;
             gap: 12px;
             flex-wrap: wrap;
             margin-bottom: 14px;
-        }}
-        .counter {{
+        }
+        .counter {
             font-size: 15px;
             font-weight: bold;
             color: #1f2937;
@@ -232,8 +232,8 @@ def render_swipe_flashcards(flashcards, category=DEFAULT_CATEGORY):
             padding: 6px 14px;
             border-radius: 999px;
             box-shadow: 0 2px 6px rgba(0,0,0,0.08);
-        }}
-        .nav-btn {{
+        }
+        .nav-btn {
             padding: 9px 18px;
             font-size: 14px;
             font-weight: bold;
@@ -244,77 +244,7 @@ def render_swipe_flashcards(flashcards, category=DEFAULT_CATEGORY):
             background: linear-gradient(135deg, #4776E6, #8E54E9);
             box-shadow: 0 3px 10px rgba(71,118,230,0.25);
             transition: transform 0.15s, opacity 0.15s;
-        }}
-        .nav-btn:hover:not(:disabled) {{
+        }
+        .nav-btn:hover:not(:disabled) {
             transform: translateY(-1px);
-        }}
-        .nav-btn:disabled {{
-            opacity: 0.4;
-            cursor: not-allowed;
-        }}
-        .stage {{
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            min-height: 290px;
-            touch-action: pan-y;
-        }}
-        .flashcard {{
-            perspective: 1100px;
-            width: 340px;
-            max-width: 92vw;
-            height: 230px;
-            cursor: grab;
-            position: relative;
-            transition: transform 0.28s ease, opacity 0.28s ease;
-        }}
-        .flashcard:active {{
-            cursor: grabbing;
-        }}
-        .card-inner {{
-            position: relative;
-            width: 100%;
-            height: 100%;
-            text-align: center;
-            transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-            transform-style: preserve-3d;
-        }}
-        .flashcard.flipped .card-inner {{
-            transform: rotateY(180deg);
-        }}
-        .card-front, .card-back {{
-            position: absolute;
-            width: 100%;
-            height: 100%;
-            backface-visibility: hidden;
-            -webkit-backface-visibility: hidden;
-            border-radius: 20px;
-            box-shadow: 0 10px 24px rgba(0,0,0,0.14);
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            padding: 16px;
-            box-sizing: border-box;
-        }}
-        .card-front {{
-            background: linear-gradient(135deg, #11998e, #38ef7d);
-            color: white;
-        }}
-        .card-back {{
-            background: #ffffff;
-            color: #1f2937;
-            transform: rotateY(180deg);
-            border: 2px solid #11998e;
-        }}
-        .word {{
-            font-size: 30px;
-            font-weight: bold;
-            padding: 6px 14px;
-            border-radius: 10px;
-            max-width: 92%;
-            word-break: break-word;
-            background-color: rgba(0,0,0,0.12);
-        }}
-
+        }
