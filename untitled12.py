@@ -99,7 +99,7 @@ def load_last_flashcards_from_disk():
     return None
 
 
-def save_to_library_detailed(detailed_items, category=DEFAULT_CATEGORY):
+def save_to_library_detailed(detailed_items, category=DEFAULT_CATEGORY, overwrite_empty=False):
     library = load_library()
     if category not in library:
         library[category] = []
@@ -110,16 +110,19 @@ def save_to_library_detailed(detailed_items, category=DEFAULT_CATEGORY):
         word = str(item.get("word", "")).strip().lower()
         if not word:
             continue
+        new_trans = str(item.get("translation", "")).strip()
+        new_pos = str(item.get("pos", "")).strip()
+
         if word in existing_map:
-            if item.get("translation"):
-                existing_map[word]["translation"] = str(item["translation"]).strip()
-            if item.get("pos"):
-                existing_map[word]["pos"] = str(item["pos"]).strip()
+            if new_trans or overwrite_empty:
+                existing_map[word]["translation"] = new_trans
+            if new_pos or overwrite_empty:
+                existing_map[word]["pos"] = new_pos
         else:
             existing_map[word] = {
                 "word": word,
-                "pos": str(item.get("pos", "")).strip(),
-                "translation": str(item.get("translation", "")).strip(),
+                "pos": new_pos,
+                "translation": new_trans,
             }
 
     sorted_keys = sorted(existing_map.keys())
@@ -209,13 +212,13 @@ def render_web_flashcards(flashcards, category=DEFAULT_CATEGORY):
             <div class='card-inner'>
                 <div class='card-front'>
                     <button class='delete-btn' onclick='deleteCard(event, this)'>&times;</button>
-                    <div class='word' contenteditable='true'>{word}</div>
-                    <div class='hint'>點擊翻面 👆（文字可直接點擊修改）</div>
+                    <div class='word'>{word}</div>
+                    <div class='hint'>點擊翻面 👆（修改翻譯請用下方表格）</div>
                 </div>
                 <div class='card-back'>
                     <button class='delete-btn' onclick='deleteCard(event, this)'>&times;</button>
-                    <div class='translation' contenteditable='true'>{trans}</div>
-                    <div class='pos' contenteditable='true'>{pos}</div>
+                    <div class='translation'>{trans}</div>
+                    <div class='pos'>{pos}</div>
                 </div>
             </div>
         </div>
@@ -242,9 +245,9 @@ def render_web_flashcards(flashcards, category=DEFAULT_CATEGORY):
         .card-front, .card-back {{ position: absolute; width: 100%; height: 100%; backface-visibility: hidden; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 10px; box-sizing: border-box; }}
         .card-front {{ background: linear-gradient(135deg, #11998e, #38ef7d); color: white; }}
         .card-back {{ background: white; color: #333; transform: rotateY(180deg); border: 2px solid #11998e; }}
-        .word {{ font-size: 22px; font-weight: bold; padding: 2px 6px; border-radius: 4px; max-width: 90%; word-break: break-word; border: 1px dashed rgba(255,255,255,0.5); background-color: rgba(0,0,0,0.12); }}
-        .pos {{ font-style: italic; color: #757575; font-size: 13px; margin-top: 6px; border: 1px dashed #ccc; padding: 2px 6px; border-radius: 4px; background-color: #fafafa; }}
-        .translation {{ font-size: 17px; font-weight: bold; color: #11998e; border: 1px dashed #11998e; padding: 2px 6px; border-radius: 4px; background-color: #fafafa; }}
+        .word {{ font-size: 22px; font-weight: bold; padding: 2px 6px; border-radius: 4px; max-width: 90%; word-break: break-word; background-color: rgba(0,0,0,0.12); }}
+        .pos {{ font-style: italic; color: #757575; font-size: 13px; margin-top: 6px; padding: 2px 6px; }}
+        .translation {{ font-size: 17px; font-weight: bold; color: #11998e; padding: 2px 6px; }}
         .hint {{ font-size: 11px; opacity: 0.85; margin-top: 10px; }}
         .delete-btn {{
             position: absolute; top: 8px; right: 10px; background: rgba(0,0,0,0.2);
@@ -257,7 +260,7 @@ def render_web_flashcards(flashcards, category=DEFAULT_CATEGORY):
         let deletedCardsHistory = [];
 
         function flipCard(event, card) {{
-            if (event.target.hasAttribute('contenteditable') || event.target.classList.contains('delete-btn')) {{
+            if (event.target.classList.contains('delete-btn')) {{
                 event.stopPropagation();
                 return;
             }}
@@ -322,7 +325,7 @@ def render_web_flashcards(flashcards, category=DEFAULT_CATEGORY):
     components.html(html_content, height=520, scrolling=True)
 
 
-# --- Session State 初始化（包含刷新後從硬碟還原單字卡） ---
+# --- Session State 初始化 ---
 if "page" not in st.session_state:
     st.session_state.page = "scanner"
 if "input_words" not in st.session_state:
@@ -428,11 +431,29 @@ if st.session_state.page == "scanner":
 
     if st.session_state.active_flashcards:
         st.divider()
-        st.subheader(f"🃏 單字卡預覽（分類：{st.session_state.active_flashcards['category']}）")
-        render_web_flashcards(
-            st.session_state.active_flashcards["cards"],
-            category=st.session_state.active_flashcards["category"],
+        fc_cat = st.session_state.active_flashcards["category"]
+        fc_cards = st.session_state.active_flashcards["cards"]
+        st.subheader(f"🃏 單字卡預覽（分類：{fc_cat}）")
+        render_web_flashcards(fc_cards, category=fc_cat)
+
+        st.markdown("##### ✏️ 修正單字翻譯與詞性（修改後請按下方按鈕儲存）")
+        edited_cards = st.data_editor(
+            fc_cards,
+            num_rows="fixed",
+            use_container_width=True,
+            column_config={
+                "word": st.column_config.TextColumn("英文單字", disabled=True),
+                "pos": st.column_config.TextColumn("詞性"),
+                "translation": st.column_config.TextColumn("中文翻譯"),
+            },
+            key=f"editor_fc_{fc_cat}",
         )
+        if st.button("💾 儲存翻譯修改到單字庫", type="primary", use_container_width=True):
+            save_to_library_detailed(edited_cards, fc_cat, overwrite_empty=True)
+            st.session_state.active_flashcards = {"category": fc_cat, "cards": edited_cards}
+            save_last_flashcards_to_disk(fc_cat, edited_cards)
+            st.success(f"已將最新翻譯儲存至「{fc_cat}」單字庫！")
+            st.rerun()
 
 elif st.session_state.page == "library":
     view_cat = st.selectbox("切換單字庫", options=categories, key="view_cat")
@@ -441,16 +462,31 @@ elif st.session_state.page == "library":
     if not lib_items:
         st.info(f"「{view_cat}」分類中目前沒有單字。")
     else:
-        for idx, item in enumerate(lib_items):
-            c1, c2, c3 = st.columns([3, 2, 1])
-            with c1:
-                st.write(f"**{item['word']}** {item.get('pos', '')}")
-            with c2:
-                st.write(item.get("translation") or "(無自訂翻譯)")
-            with c3:
-                if st.button("🗑️", key=f"del_{view_cat}_{idx}_{item['word']}"):
-                    delete_from_library(item["word"], view_cat)
-                    st.rerun()
+        edited_lib = st.data_editor(
+            lib_items,
+            num_rows="fixed",
+            use_container_width=True,
+            column_config={
+                "word": st.column_config.TextColumn("英文單字", disabled=True),
+                "pos": st.column_config.TextColumn("詞性"),
+                "translation": st.column_config.TextColumn("中文翻譯"),
+            },
+            key=f"editor_lib_{view_cat}",
+        )
+        if st.button("💾 儲存單字庫翻譯修改", type="secondary", use_container_width=True):
+            save_to_library_detailed(edited_lib, view_cat, overwrite_empty=True)
+            st.success(f"已更新「{view_cat}」的翻譯！")
+            st.rerun()
+
+        with st.expander("🗑️ 刪除單字"):
+            for idx, item in enumerate(lib_items):
+                c1, c2 = st.columns([4, 1])
+                with c1:
+                    st.write(f"**{item['word']}** — {item.get('translation') or '(無自訂翻譯)'}")
+                with c2:
+                    if st.button("刪除", key=f"del_{view_cat}_{idx}_{item['word']}"):
+                        delete_from_library(item["word"], view_cat)
+                        st.rerun()
 
         st.divider()
         if st.button("📥 載入此分類單字至編輯區", type="primary"):
