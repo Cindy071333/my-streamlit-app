@@ -1,5 +1,6 @@
 import json
 import re
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -64,19 +65,23 @@ def save_words(category, words):
     return library
 
 
+def translate_text(text):
+    query = urllib.parse.urlencode(
+        {"q": text, "langpair": "en|zh-TW"}
+    )
+    request = urllib.request.Request(
+        f"https://api.mymemory.translated.net/get?{query}",
+        headers={"User-Agent": "Mozilla/5.0"},
+    )
+    with urllib.request.urlopen(request, timeout=8) as response:
+        data = json.loads(response.read().decode("utf-8"))
+    translated = data["responseData"]["translatedText"]
+    return re.sub(r"<[^>]+>", "", translated)
+
+
 def translate_word(word):
     try:
-        query = urllib.parse.urlencode(
-            {"q": word, "langpair": "en|zh-TW"}
-        )
-        request = urllib.request.Request(
-            f"https://api.mymemory.translated.net/get?{query}",
-            headers={"User-Agent": "Mozilla/5.0"},
-        )
-        with urllib.request.urlopen(request, timeout=8) as response:
-            data = json.loads(response.read().decode("utf-8"))
-        text = data["responseData"]["translatedText"]
-        text = re.sub(r"<[^>]+>", "", text)
+        text = translate_text(word)
         pos = "n./v."
         if word.endswith("ly"):
             pos = "adv."
@@ -87,6 +92,17 @@ def translate_word(word):
         return normalize_item(word, pos, text)
     except Exception:
         return normalize_item(word, "n./v.", "（查詢失敗）")
+
+
+def lookup_dictionary_entry(word):
+    encoded_word = urllib.parse.quote(word, safe="")
+    request = urllib.request.Request(
+        f"https://api.dictionaryapi.dev/api/v2/entries/en/{encoded_word}",
+        headers={"User-Agent": "Mozilla/5.0"},
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:
+        entries = json.loads(response.read().decode("utf-8"))
+    return entries[0] if entries else None
 
 
 @st.cache_resource
@@ -160,7 +176,9 @@ with st.sidebar:
             save_library(library)
             st.rerun()
 
-tab_create, tab_library = st.tabs(["建立單字卡", "單字庫"])
+tab_create, tab_library, tab_dictionary = st.tabs(
+    ["建立單字卡", "單字庫", "英漢字典"]
+)
 
 with tab_create:
     uploaded = st.file_uploader(
@@ -283,3 +301,104 @@ with tab_library:
             )
             save_library(library)
             st.success("修改已儲存")
+
+with tab_dictionary:
+    st.subheader("查詢英文單字")
+    dictionary_word = st.text_input(
+        "英文單字",
+        placeholder="例如：serendipity",
+        key="dictionary-word",
+    )
+    if st.button("查詢字典", type="primary"):
+        word = dictionary_word.strip().lower()
+        if not word:
+            st.warning("請先輸入英文單字")
+        else:
+            with st.spinner("正在查詢字典..."):
+                lookup_error = False
+                try:
+                    entry = lookup_dictionary_entry(word)
+                except urllib.error.HTTPError as error:
+                    if error.code == 404:
+                        entry = None
+                    else:
+                        st.error(f"字典服務暫時無法使用：{error}")
+                        entry = None
+                        lookup_error = True
+                except (
+                    urllib.error.URLError,
+                    TimeoutError,
+                    json.JSONDecodeError,
+                ) as error:
+                    st.error(f"查詢失敗，請稍後再試：{error}")
+                    entry = None
+                    lookup_error = True
+
+                if entry:
+                    phonetic = entry.get("phonetic") or next(
+                        (
+                            item.get("text")
+                            for item in entry.get("phonetics", [])
+                            if item.get("text")
+                        ),
+                        "",
+                    )
+                    st.subheader(word)
+                    if phonetic:
+                        st.caption(phonetic)
+
+                    audio_url = next(
+                        (
+                            item.get("audio")
+                            for item in entry.get("phonetics", [])
+                            if item.get("audio")
+                        ),
+                        "",
+                    )
+                    if audio_url:
+                        st.audio(audio_url)
+
+                    translation_error = None
+                    try:
+                        st.markdown(f"### 中文翻譯：{translate_text(word)}")
+                    except (
+                        urllib.error.URLError,
+                        TimeoutError,
+                        json.JSONDecodeError,
+                        KeyError,
+                    ) as error:
+                        translation_error = error
+                        st.warning("中文翻譯暫時無法取得")
+
+                    for meaning in entry.get("meanings", []):
+                        st.markdown(f"**[{meaning.get('partOfSpeech', '')}]**")
+                        for definition in meaning.get("definitions", [])[:3]:
+                            text = definition.get("definition", "")
+                            st.write(f"定義：{text}")
+                            try:
+                                st.caption(f"（{translate_text(text)}）")
+                            except (
+                                urllib.error.URLError,
+                                TimeoutError,
+                                json.JSONDecodeError,
+                                KeyError,
+                            ) as error:
+                                translation_error = error
+
+                            example = definition.get("example")
+                            if example:
+                                st.write(f"例句：{example}")
+                                try:
+                                    st.caption(f"（{translate_text(example)}）")
+                                except (
+                                    urllib.error.URLError,
+                                    TimeoutError,
+                                    json.JSONDecodeError,
+                                    KeyError,
+                                ) as error:
+                                    translation_error = error
+
+                    if translation_error:
+                        st.warning("部分中文翻譯無法取得，英文定義仍可查看")
+                elif not lookup_error:
+                    st.info("找不到這個單字的英英字典資料")
