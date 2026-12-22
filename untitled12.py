@@ -294,5 +294,277 @@ def render_swipe_flashcards(flashcards, category=DEFAULT_CATEGORY):
         " renderCard();",
         " }",
         "}",
-        "function prevCard()
+        "function prevCard() { if (currentIndex > 0) goToCard(currentIndex -1, -1) ；}",
+        "function nextCard() { if (currentIndex < cardsData.length - 1) goToCard(currentIndex + 1, 1); }",
+        "function toggleFlip(event) {",
+        " if (event && event.target && event.target.classList.contains('speak-btn')) return;",
+        " if (movedDistance > 12) return;",
+        " isFlipped = !isFlipped;",
+        " const cardEl = document.getElementById('active-card');",
+        " if (isFlipped) cardEl.classList.add('flipped'); else cardEl.classList.remove('flipped');",
+        "}",
+        "function handleStart(clientX, target) {",
+        " if (target && target.classList.contains('speak-btn')) return;",
+        " isDragging = true;",
+        " startX = clientX;",
+        " currentX = clientX;",
+        " movedDistance = 0;",
+        "}",
+        "function handleMove(clientX) {",
+        " if (!isDragging) return;",
+        " currentX = clientX;",
+        " const dx = currentX - startX;",
+        " movedDistance = Math.max(movedDistance, Math.abs(dx));",
+        " const cardEl = document.getElementById('active-card');",
+        " cardEl.style.transition = 'none';",
+        " cardEl.style.transform = 'translateX(' + (dx * 0.65) + 'px) rotate(' + (dx * 0.03) + 'deg)';",
+        "}",
+        "function handleEnd() {",
+        " if (!isDragging) return;",
+        " isDragging = false;",
+        " const dx = currentX - startX;",
+        " const cardEl = document.getElementById('active-card');",
+        " cardEl.style.transition = 'transform 0.28s ease, opacity 0.28s ease';",
+        " if (dx <= -65 && currentIndex < cardsData.length - 1) nextCard();",
+        " else if (dx >= 65 && currentIndex > 0) prevCard();",
+        " else cardEl.style.transform = 'translateX(0px) rotate(0deg)';",
+        "}",
+        "function downloadAllCardsHTML() {",
+        " let allCardsHtml = '';",
+        " cardsData.forEach(function(c) {",
+        " allCardsHtml += '<div style=\"border:1px solid #11998e;border-radius:12px;padding:12px;margin:10px;display:inline-block;min-width:160px;text-align:center;\">' +",
+        " '<div style=\"font-size:20px;font-weight:bold;color:#0f766e;\">' + escapeHtml(c.word) + '</div>' +",
+        " '<div style=\"font-size:16px;margin-top:6px;\">' + escapeHtml(c.translation || '') + '</div>' +",
+        " '<div style=\"font-size:12px;color:#666;margin-top:4px;\">' + escapeHtml(c.pos || '') + '</div>' +",
+        " '</div>';",
+        " });",
+        " const fullHtml = '<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>單字卡清單</title></head><body style=\"font-family:sans-serif;padding:20px;\">' + allCardsHtml + '</body></html>';",
+        " const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });",
+        " const link = document.createElement('a');",
+        " link.href = URL.createObjectURL(blob);",
+        " link.download = 'flashcards_' + categoryName + '.html';",
+        " document.body.appendChild(link);",
+        " link.click();",
+        " document.body.removeChild(link);",
+        "}",
+        "document.addEventListener('keydown', function(e) {",
+        " if (e.key === 'ArrowRight') nextCard();",
+        " if (e.key === 'ArrowLeft') prevCard();",
+        " if (e.key === ' ' || e.key === 'Enter') toggleFlip(null);",
+        "});",
+        "window.addEventListener('DOMContentLoaded', function() {",
+        " const cardEl = document.getElementById('active-card');",
+        " cardEl.addEventListener('touchstart', function(e) { handleStart(e.touches[0].clientX, e.target); }, { passive: true });",
+        " cardEl.addEventListener('touchmove', function(e) { handleMove(e.touches[0].clientX); }, { passive: true });",
+        " cardEl.addEventListener('touchend', handleEnd);",
+        " cardEl.addEventListener('mousedown', function(e) { handleStart(e.clientX, e.target); });",
+        " window.addEventListener('mousemove', function(e) { handleMove(e.clientX); });",
+        " window.addEventListener('mouseup', handleEnd);",
+        " renderCard();",
+        "});",
+        "</script>",
+        "</head>",
+        "<body>",
+        "<div class='top-bar'>",
+        "<button id='prev-btn' class='nav-btn' type='button' onclick='prevCard()'>⬅️ 上一張</button>",
+        "<span id='card-counter' class='counter'>第 1 / 1 張</span>",
+        "<button id='next-btn' class='nav-btn' type='button' onclick='nextCard()'>下一張 ➡️</button>",
+        "</div>",
+        "<div class='stage'>",
+        "<div id='active-card' class='flashcard' onclick='toggleFlip(event)'>",
+        "<div class='card-inner'>",
+        "<div class='card-front'>",
+        "<div id='front-word' class='word'></div>",
+        "<button class='speak-btn' type='button' onclick='speakCurrentWord(event)'>🔊 聽發音</button>",
+        "<div class='hint'>左右滑動換卡 ｜ 點擊卡片翻面看中文 👇</div>",
+        "</div>",
+        "<div class='card-back'>",
+        "<div id='back-word' class='back-word'></div>",
+        "<div id='back-translation' class='translation'></div>",
+        "<div id='back-pos' class='pos'></div>",
+        "<button class='speak-btn speak-btn-back' type='button' onclick='speakCurrentWord(event)'>🔊 再聽一次</button>",
+        "<div class='hint-back'>左右滑動換卡 ｜ 點擊卡片翻回正面 👆</div>",
+        "</div>",
+        "</div>",
+        "</div>",
+        "</div>",
+        "<div class='bottom-actions'>",
+        "<button class='sub-btn' type='button' onclick='downloadAllCardsHTML()'>📥 下載單字清單 HTML</button>",
+        "</div>",
+        "</body>",
+        "</html>",
+    ]
 
+    html_content = "\n".join(lines)
+    components.html(html_content, height=390, scrolling=False)
+
+
+# --- Session State 初始化 ---
+if "page" not in st.session_state:
+    st.session_state.page = "scanner"
+if "input_words" not in st.session_state:
+    st.session_state.input_words = ""
+if "active_flashcards" not in st.session_state:
+    st.session_state.active_flashcards = load_last_flashcards_from_disk()
+if "last_processed_upload_id" not in st.session_state:
+    st.session_state.last_processed_upload_id = None
+
+library = load_library()
+categories = get_category_names(library)
+
+st.title("📂 分類智慧單字庫與圖片辨識")
+
+nav_col1, nav_col2, nav_col3 = st.columns([1, 1, 2])
+with nav_col1:
+    if st.button("📷 掃描與建立字卡", use_container_width=True):
+        st.session_state.page = "scanner"
+        st.rerun()
+with nav_col2:
+    if st.button("📚 檢視分類單字庫", use_container_width=True):
+        st.session_state.page = "library"
+        st.rerun()
+
+st.divider()
+
+if st.session_state.page == "scanner":
+    cat_col1, cat_col2, cat_col3 = st.columns([2, 2, 1])
+    with cat_col1:
+        selected_cat = st.selectbox("儲存分類", options=categories, key="scanner_cat")
+    with cat_col2:
+        new_cat = st.text_input("新分類名稱", placeholder="輸入新分類名稱...", key="new_cat_input")
+    with cat_col3:
+        st.write("")
+        st.write("")
+        if st.button("➕ 建立", use_container_width=True):
+            if new_cat.strip():
+                create_new_category(new_cat.strip())
+                st.success(f"已建立分類：{new_cat.strip()}")
+                st.rerun()
+
+    uploaded_img = st.file_uploader("📷 上傳並掃描新圖片", type=["png", "jpg", "jpeg"])
+    if uploaded_img is not None:
+        upload_id = f"{uploaded_img.name}_{uploaded_img.size}"
+        if st.session_state.last_processed_upload_id != upload_id:
+            with st.spinner("正在使用 EasyOCR 辨識圖片中的英文單字..."):
+                scanned = scan_image_for_words(uploaded_img)
+            st.session_state.last_processed_upload_id = upload_id
+            if scanned:
+                current_list = [w.strip().lower() for w in st.session_state.input_words.split(",") if w.strip()]
+                merged = sorted(set(current_list + scanned))
+                st.session_state.input_words = ", ".join(merged)
+                st.success(f"成功辨識出 {len(scanned)} 個單字！")
+                st.rerun()
+            else:
+                st.warning("圖片中未辨識到符合條件的英文單字。")
+
+    words_text = st.text_area(
+        "單字緩衝區（以英文逗號隔開）",
+        height=110,
+        placeholder="例如：apple, banana, orange",
+        key="input_words",
+    )
+
+    act_col1, act_col2 = st.columns(2)
+    with act_col1:
+        if st.button("💾 儲存至單字庫", type="secondary", use_container_width=True):
+            words = [w.strip().lower() for w in words_text.split(",") if w.strip()]
+            if not words:
+                st.warning("單字緩衝區為空，請先輸入單字。")
+            else:
+                existing_map = {item["word"]: item for item in load_library().get(selected_cat, [])}
+                detailed_list = [
+                    existing_map[w] if w in existing_map else {"word": w, "pos": "", "translation": ""}
+                    for w in words
+                ]
+                save_to_library_detailed(detailed_list, selected_cat)
+                st.success(f"已將 {len(words)} 個單字存入「{selected_cat}」！")
+
+    with act_col2:
+        if st.button("🃏 將當前單字生成字卡", type="primary", use_container_width=True):
+            words = [w.strip().lower() for w in words_text.split(",") if w.strip()]
+            if not words:
+                st.warning("請先輸入至少一個單字再生成字卡。")
+            else:
+                existing_map = {item["word"]: item for item in load_library().get(selected_cat, [])}
+                card_data = []
+                detailed_to_save = []
+                with st.spinner("正在整理單字卡與查詢翻譯..."):
+                    for word in words:
+                        if word in existing_map and existing_map[word].get("translation"):
+                            item = existing_map[word]
+                        else:
+                            item = translate_word_free(word)
+                        card_data.append(item)
+                        detailed_to_save.append(item)
+
+                save_to_library_detailed(detailed_to_save, selected_cat)
+                flashcard_bundle = {"category": selected_cat, "cards": card_data}
+                st.session_state.active_flashcards = flashcard_bundle
+                save_last_flashcards_to_disk(selected_cat, card_data)
+                st.rerun()
+
+    if st.session_state.active_flashcards:
+        st.divider()
+        fc_cat = st.session_state.active_flashcards["category"]
+        fc_cards = st.session_state.active_flashcards["cards"]
+        st.subheader(f"🃏 單字卡預覽（分類：{fc_cat}）")
+        render_swipe_flashcards(fc_cards, category=fc_cat)
+
+        st.markdown("##### ✏️ 修正單字翻譯與詞性（修改後請按下方按鈕儲存）")
+        edited_cards = st.data_editor(
+            fc_cards,
+            num_rows="fixed",
+            use_container_width=True,
+            column_config={
+                "word": st.column_config.TextColumn("英文單字", disabled=True),
+                "pos": st.column_config.TextColumn("詞性"),
+                "translation": st.column_config.TextColumn("中文翻譯"),
+            },
+            key=f"editor_fc_{fc_cat}",
+        )
+        if st.button("💾 儲存翻譯修改到單字庫", type="primary", use_container_width=True):
+            save_to_library_detailed(edited_cards, fc_cat, overwrite_empty=True)
+            st.session_state.active_flashcards = {"category": fc_cat, "cards": edited_cards}
+            save_last_flashcards_to_disk(fc_cat, edited_cards)
+            st.success(f"已將最新翻譯儲存至「{fc_cat}」單字庫！")
+            st.rerun()
+
+elif st.session_state.page == "library":
+    view_cat = st.selectbox("切換單字庫", options=categories, key="view_cat")
+    lib_items = load_library().get(view_cat, [])
+
+    if not lib_items:
+        st.info(f"「{view_cat}」分類中目前沒有單字。")
+    else:
+        edited_lib = st.data_editor(
+            lib_items,
+            num_rows="fixed",
+            use_container_width=True,
+            column_config={
+                "word": st.column_config.TextColumn("英文單字", disabled=True),
+                "pos": st.column_config.TextColumn("詞性"),
+                "translation": st.column_config.TextColumn("中文翻譯"),
+            },
+            key=f"editor_lib_{view_cat}",
+        )
+        if st.button("💾 儲存單字庫翻譯修改", type="secondary", use_container_width=True):
+            save_to_library_detailed(edited_lib, view_cat, overwrite_empty=True)
+            st.success(f"已更新「{view_cat}」的翻譯！")
+            st.rerun()
+
+        with st.expander("🗑️ 刪除單字"):
+            for idx, item in enumerate(lib_items):
+                c1, c2 = st.columns([4, 1])
+                with c1:
+                    st.write(f"**{item['word']}** — {item.get('translation') or '(無自訂翻譯)'}")
+                with c2:
+                    if st.button("刪除", key=f"del_{view_cat}_{idx}_{item['word']}"):
+                        delete_from_library(item["word"], view_cat)
+                        st.rerun()
+
+        st.divider()
+        if st.button("📥 載入此分類單字至編輯區", type="primary"):
+            st.session_state.input_words = ", ".join(item["word"] for item in lib_items)
+            st.session_state.page = "scanner"
+            st.rerun()
+        
